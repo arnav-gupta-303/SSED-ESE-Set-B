@@ -307,4 +307,8 @@ The Grafana alert evaluates every minute and fires when p95 latency exceeds one 
 - The Prometheus `food-ordering-spring` target was UP. The request-rate and p95 queries returned values; the 5xx query returned no series because there were no server errors.
 - Grafana loaded the **Food Ordering Application Performance** dashboard and the **Food Ordering p95 latency over 1 second** alert. The alert was inactive and healthy with normal demo traffic.
 
+Submission evidence is in [`evidence/`](evidence/): the application UI, API responses, cluster resources, Prometheus target, the three PromQL query screens, the Grafana dashboard, and the alert rule detail. The 5xx query screenshot correctly shows an empty result because no 5xx request occurred; the dashboard displays this as zero.
+
+To demonstrate the alert evaluation path without changing the application, the Grafana alert query was temporarily replaced **in the running Minikube ConfigMap only** with `vector(2)`, a simulated two-second latency value. After the configured two-minute pending period, Grafana reported **Firing**, captured in [`grafana-alert-simulation.png`](evidence/grafana-alert-simulation.png). The original p95 PromQL query and Grafana's normal authentication were then restored. The committed alert file retains the real p95 query and traffic condition.
+
 For submission evidence, capture `kubectl get pods,svc,pvc -n food-ordering`, the working menu and order responses, the Prometheus target and three query results, the four Grafana panels, and the alert evaluation state. Include the application URL, image links, and the fork-to-upstream pull request URL in the final submission.
