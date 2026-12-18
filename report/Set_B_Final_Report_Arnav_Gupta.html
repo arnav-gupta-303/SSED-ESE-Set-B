@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SSED Set B — Online Food Ordering System — Arnav Gupta</title>
+<style>
+  @page { size: A3 landscape; margin: 15mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: #15233b; font: 15px/1.45 Arial, sans-serif; }
+  h1, h2, h3 { color: #143f70; margin: 0 0 12px; }
+  h1 { font-size: 34px; } h2 { font-size: 25px; } h3 { font-size: 18px; }
+  p { margin: 0 0 12px; }
+  a { color: #165f9f; overflow-wrap: anywhere; }
+  ul { margin-top: 6px; padding-left: 24px; }
+  li { margin: 5px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0 18px; }
+  th, td { border: 1px solid #c9d6e4; padding: 8px 10px; vertical-align: top; text-align: left; }
+  th { background: #e9f2fa; }
+  code, pre { font-family: Consolas, monospace; }
+  code { background: #eef3f8; padding: 1px 4px; }
+  pre { background: #102033; color: #f2f7fc; padding: 14px; border-radius: 7px; white-space: pre-wrap; font-size: 13px; }
+  .page { break-after: page; min-height: 265mm; }
+  .cover { padding: 28mm 16mm; border-top: 10mm solid #d65a16; }
+  .cover h1 { font-size: 42px; margin-top: 16mm; }
+  .subtitle { font-size: 25px; color: #476681; margin-bottom: 25mm; }
+  .meta { font-size: 18px; line-height: 1.8; }
+  .note { background: #fff3df; border-left: 5px solid #d65a16; padding: 12px 16px; }
+  .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  .shot { display: block; max-width: 100%; max-height: 215mm; object-fit: contain; margin: 8px auto; border: 1px solid #c9d6e4; }
+  .caption { color: #43566f; font-size: 14px; }
+  .small { font-size: 13px; }
+</style>
+</head>
+<body>
+<section class="page cover">
+  <h1>SSED Set B</h1>
+  <div class="subtitle">Online Food Ordering System<br>Containerization, Kubernetes deployment and monitoring</div>
+  <div class="meta"><strong>Student:</strong> Arnav Gupta<br><strong>University roll number:</strong> 202401100400048<br><strong>Verification date:</strong> 18 December 2026</div>
+  <p><strong>Fork:</strong> <a href="https://github.com/arnav-gupta-303/SSED-ESE-Set-B">github.com/arnav-gupta-303/SSED-ESE-Set-B</a></p>
+  <p><strong>Official upstream:</strong> <a href="https://github.com/atindeRR/SSED-ESE-Set-B">github.com/atindeRR/SSED-ESE-Set-B</a></p>
+  <p class="note">This report records a verified local Minikube deployment. The Pull Request remains closed and requires the student's explicit authorization before submission.</p>
+</section>
+
+<section class="page">
+  <h2>Q1 — Containerization and Kubernetes deployment</h2>
+  <div class="columns">
+    <div>
+      <h3>Application and images</h3>
+      <p>Angular 18 presents a three-item food menu and sends demo orders through Nginx to the Spring Boot 3.3 REST backend. Java 17, JDBC and the MySQL driver provide the database connection. Both application Dockerfiles use separate build and runtime stages.</p>
+      <ul>
+        <li>Frontend image: <a href="https://hub.docker.com/r/arnavgupta303/food-ordering-frontend">arnavgupta303/food-ordering-frontend:1.0.0</a></li>
+        <li>Backend image: <a href="https://hub.docker.com/r/arnavgupta303/food-ordering-backend">arnavgupta303/food-ordering-backend:1.0.0</a></li>
+        <li>Both Docker Hub tags resolved remotely and returned HTTP 200 from public tag endpoints.</li>
+      </ul>
+      <h3>Deployment</h3>
+      <p>The <code>food-ordering</code> namespace contains frontend, backend and MySQL Deployments. Backend and MySQL use ClusterIP Services. The frontend uses NodePort 30080; port-forward provides reliable WSL access. ConfigMap and Secret references supply the JDBC URL and credentials. The MySQL PVC uses the cluster's default StorageClass.</p>
+      <p>Frontend and backend have CPU and memory requests and limits. The backend has readiness and liveness probes on <code>/health</code>.</p>
+    </div>
+    <div>
+      <h3>Verified results</h3>
+      <table><tr><th>Check</th><th>Result</th></tr>
+        <tr><td>Minikube</td><td>Control plane and node Ready; Kubernetes v1.37.0</td></tr>
+        <tr><td>Deployments</td><td>Frontend, backend, MySQL, Prometheus and Grafana: 1/1 Ready</td></tr>
+        <tr><td>Storage</td><td><code>mysql-data</code> PVC Bound, 2 GiB</td></tr>
+        <tr><td>Frontend</td><td>HTTP 200, menu visible</td></tr>
+        <tr><td>REST API</td><td><code>GET /api/menu</code> returned three items; <code>POST /api/orders</code> returned a demo order ID</td></tr>
+        <tr><td>Spring Boot to MySQL</td><td>Hikari opened a MySQL JDBC connection using <code>jdbc:mysql://mysql:3306/food</code></td></tr>
+      </table>
+      <h3>Reproduction</h3>
+      <pre>docker compose build backend frontend
+kubectl apply -k .
+kubectl get pods,svc,pvc -n food-ordering
+kubectl port-forward -n food-ordering svc/frontend 8081:80</pre>
+      <p>Application: <a href="http://localhost:8081/">http://localhost:8081/</a> while the port-forward is running.</p>
+    </div>
+  </div>
+</section>
+
+<section class="page">
+  <h2>Q2 — Metrics, dashboard and alert</h2>
+  <div class="columns">
+    <div>
+      <h3>Spring Boot and Prometheus</h3>
+      <p>Actuator and the Micrometer Prometheus registry expose <code>/actuator/prometheus</code>. The saved raw HTTP 200 response contains 674 lines, including 345 <code>http_server_requests_seconds_bucket</code> lines. Prometheus scrapes the backend Service DNS target, and the live target was UP.</p>
+      <pre>sum(rate(http_server_requests_seconds_count[5m]))
+histogram_quantile(0.95, sum by (le) (
+  rate(http_server_requests_seconds_bucket[5m])))
+sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m]))</pre>
+      <p>These queries show requests per second, p95 latency in seconds and 5xx errors per second. The 5xx query returned no series during the capture because no server error occurred; the dashboard displays zero using <code>or vector(0)</code>.</p>
+      <p>Prometheus target URL: <a href="http://localhost:9090/targets">http://localhost:9090/targets</a> after port-forwarding <code>svc/prometheus 9090:9090</code>.</p>
+    </div>
+    <div>
+      <h3>Grafana</h3>
+      <p>The provisioned <strong>Food Ordering Application Performance</strong> dashboard has four panels: HTTP request rate, p95 latency, 5xx rate and backend scrape availability. Its reusable JSON export is <code>grafana/food-ordering-dashboard.json</code>.</p>
+      <p>The Grafana-managed alert evaluates each minute. It checks real p95 latency above one second for a two-minute pending period and requires more than 0.01 non-health requests per second. With normal traffic it evaluated Normal. A temporary <code>vector(2)</code> simulation made it Firing after the pending period; the real query and standard authentication were restored.</p>
+      <p>Dashboard URL: <a href="http://localhost:3000/d/food-ordering-performance">http://localhost:3000/d/food-ordering-performance</a> after port-forwarding <code>svc/grafana 3000:3000</code>.</p>
+      <h3>Evidence sources</h3>
+      <p><code>evidence/actuator-prometheus.txt</code> is the unedited endpoint body. <code>evidence/mysql-connection-verification.txt</code> records Hikari's connection log, ConfigMap URL and Secret references without printing credentials. All screenshots that follow were captured from the running application or verbatim saved metrics.</p>
+    </div>
+  </div>
+</section>
+
+<section class="page">
+  <h2>Submission status and limitations</h2>
+  <table><tr><th>Question-paper deliverable</th><th>Verification</th></tr>
+    <tr><td>Q1 Dockerfiles, tagged and pushed images</td><td>Complete; both public Docker Hub tags resolve</td></tr>
+    <tr><td>Q1 namespace, Services, Deployments, ConfigMap, Secret, PVC, probes and access</td><td>Complete; five Pods Ready and PVC Bound</td></tr>
+    <tr><td>Q1 menu and demo order</td><td>Complete; response evidence and application screenshot saved</td></tr>
+    <tr><td>Q2 metrics and Prometheus</td><td>Complete; raw endpoint output, HTTP histogram screenshot and UP scrape target saved</td></tr>
+    <tr><td>Q2 PromQL and dashboard</td><td>Complete; three query screenshots and four-panel dashboard screenshot saved</td></tr>
+    <tr><td>Q2 latency alert</td><td>Complete; real rule, Normal evaluation and simulated Firing screenshots saved</td></tr>
+    <tr><td>Required Pull Request and Moodle submission</td><td>Pending the student's authorization and submission</td></tr>
+  </table>
+  <h3>Documented limits</h3>
+  <ul>
+    <li>The starter demo order handler returns an order ID but does not persist orders in MySQL. Spring Boot's MySQL connection and the database PVC were verified separately.</li>
+    <li>Direct Minikube NodePort access timed out from this WSL session. The documented localhost port-forwards worked.</li>
+    <li>No 5xx requests were generated; the exact 5xx PromQL query screenshot therefore shows no series.</li>
+    <li>kube-state-metrics was not installed; backend scrape availability is used for the fourth panel.</li>
+    <li>The committed Kubernetes Secret contains demo passwords that match the live local credentials. No credential rotation or history rewrite was performed. After authorization, rotate MySQL accounts and the Secret together because the existing PVC preserves MySQL users; roll dependent Pods as needed, keep replacement values outside Git, and leave old history intact once the old values are invalid.</li>
+  </ul>
+  <p><strong>Project:</strong> <a href="https://github.com/arnav-gupta-303/SSED-ESE-Set-B">fork repository</a> · <a href="https://github.com/atindeRR/SSED-ESE-Set-B">official upstream</a> · <a href="https://github.com/arnav-gupta-303/SSED-ESE-Set-B/tree/master/evidence">evidence directory</a></p>
+</section>
+
+<section class="page"><h2>Evidence 1 — Working Angular frontend</h2><p class="caption">Genuine browser capture from the local frontend port-forward; three menu items are visible.</p><img class="shot" src="../evidence/app.png" alt="Working Campus Eats frontend"></section>
+<section class="page"><h2>Evidence 2 — Spring Boot raw metrics endpoint</h2><p class="caption">Direct browser capture of the live <code>/actuator/prometheus</code> text response. The complete raw response is saved as <code>evidence/actuator-prometheus.txt</code>.</p><img class="shot" src="../evidence/actuator-prometheus-direct.png" alt="Raw Spring Boot Prometheus metrics"></section>
+<section class="page"><h2>Evidence 3 — HTTP histogram metrics</h2><p class="caption">Verbatim HTTP histogram lines selected from the saved raw endpoint response; source URL and raw file SHA-256 appear in the screenshot. Both menu and order routes have bucket, count and sum metrics.</p><img class="shot" src="../evidence/actuator-prometheus-histogram.png" alt="Genuine HTTP histogram metrics"></section>
+<section class="page"><h2>Evidence 4 — Prometheus scrape target</h2><p class="caption">The backend Service DNS target for <code>/actuator/prometheus</code> was UP.</p><img class="shot" src="../evidence/prometheus-targets.png" alt="Prometheus target UP"></section>
+<section class="page"><h2>Evidence 5 — HTTP request-rate PromQL</h2><p class="caption">Live Prometheus evaluation of requests per second.</p><img class="shot" src="../evidence/promql-request-rate.png" alt="Request-rate query result"></section>
+<section class="page"><h2>Evidence 6 — P95 latency PromQL</h2><p class="caption">Live Prometheus evaluation of the HTTP histogram's 95th-percentile latency.</p><img class="shot" src="../evidence/promql-p95-latency.png" alt="P95 latency query result"></section>
+<section class="page"><h2>Evidence 7 — HTTP 5xx PromQL</h2><p class="caption">The exact 5xx-rate query returned no series because no 5xx response had occurred.</p><img class="shot" src="../evidence/promql-5xx-rate.png" alt="5xx query empty result"></section>
+<section class="page"><h2>Evidence 8 — Four-panel Grafana dashboard</h2><p class="caption">Request rate, p95 latency, 5xx rate and backend scrape availability.</p><img class="shot" src="../evidence/grafana-dashboard.png" alt="Food Ordering Application Performance dashboard"></section>
+<section class="page"><h2>Evidence 9 — Real alert evaluating Normal</h2><p class="caption">The committed p95 PromQL, one-second threshold, two-minute pending period and Normal evaluation are visible.</p><img class="shot" src="../evidence/grafana-alert.png" alt="Grafana real alert Normal"></section>
+<section class="page"><h2>Evidence 10 — Simulated alert Firing</h2><p class="caption">A temporary <code>vector(2)</code> metric demonstrated Firing after two minutes. The real query and authentication were restored afterward.</p><img class="shot" src="../evidence/grafana-alert-simulation.png" alt="Grafana simulated alert Firing"></section>
+</body>
+</html>
