@@ -1,6 +1,6 @@
-# Proposed Pull Request — review only
+# Final Pull Request description archive
 
-**Status:** Prepared for Arnav Gupta's review. Do not create or reopen a PR without explicit authorization. Review the committed demo credentials before submission.
+**Status:** Authorized and submitted as [Pull Request #31](https://github.com/atindeRR/SSED-ESE-Set-B/pull/31). The committed demo credentials remain a documented security limitation.
 
 ## Proposed title
 
@@ -46,4 +46,4 @@ Set B: Online Food Ordering deployment and monitoring — Arnav Gupta
 - The exact 5xx PromQL query returned no series because no 5xx error occurred; the dashboard displays zero.
 - Local port-forwards are required for the listed URLs in this WSL setup. No paid cloud infrastructure was used.
 
-**Before authorizing submission:** Review the committed demo credentials and the proposed rotation/template correction documented in the README.
+**Credential review:** The committed demo credentials and the proposed rotation/template correction are documented in the README. No credential rotation was performed for this submission.

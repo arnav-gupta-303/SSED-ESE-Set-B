@@ -216,6 +216,8 @@ Create one Grafana alert rule:
 
 **Upstream:** https://github.com/atindeRR/SSED-ESE-Set-B
 
+**Final Pull Request:** https://github.com/atindeRR/SSED-ESE-Set-B/pull/31 (open; targets upstream `master`)
+
 The frontend is Angular 18 served by Nginx. Nginx forwards `/api/` to the Spring Boot 3.3 backend. The backend uses Java 17, MySQL JDBC, Actuator, and Micrometer Prometheus. `/api/menu` returns the demo menu, `/api/orders` accepts demo orders, `/health` serves the Kubernetes probes, and `/actuator/prometheus` exports metrics. The demo order handler does not persist orders in MySQL; the database connection and its persistent storage are deployed as the supplied baseline requires.
 
 ### Build and run with Docker Compose
@@ -299,9 +301,11 @@ Submission evidence is in [`evidence/`](evidence/): the application UI, API resp
 
 The complete raw Spring Boot metrics response is saved as [`evidence/actuator-prometheus.txt`](evidence/actuator-prometheus.txt). Its [direct endpoint screenshot](evidence/actuator-prometheus-direct.png) and [HTTP histogram screenshot](evidence/actuator-prometheus-histogram.png) show the live endpoint and verbatim menu/order bucket metrics. The histogram screenshot records the raw file's SHA-256; its [HTML source](evidence/actuator-prometheus-histogram.html) contains only selected lines from that raw response. [`evidence/mysql-connection-verification.txt`](evidence/mysql-connection-verification.txt) records Spring Boot Hikari opening a MySQL JDBC connection through `jdbc:mysql://mysql:3306/food`, along with ConfigMap/Secret references, without printing credential values.
 
+Final read-only verification output is saved in [`evidence/final-kubernetes-verification.txt`](evidence/final-kubernetes-verification.txt), [`evidence/final-service-verification.txt`](evidence/final-service-verification.txt), and [`evidence/dockerhub-verification.txt`](evidence/dockerhub-verification.txt). These record node and workload readiness, service health, Prometheus/Grafana status, and public Docker Hub tag digests.
+
 To demonstrate the alert evaluation path without changing the application, the Grafana alert query was temporarily replaced **in the running Minikube ConfigMap only** with `vector(2)`, a simulated two-second latency value. After the configured two-minute pending period, Grafana reported **Firing**, captured in [`grafana-alert-simulation.png`](evidence/grafana-alert-simulation.png). The original p95 PromQL query and Grafana's normal authentication were then restored. The committed alert file retains the real p95 query and traffic condition.
 
-The complete illustrated [Set B PDF report](report/Set_B_Final_Report_Arnav_Gupta.pdf) includes the student details, project links, Q1/Q2 explanations, verification results, and all ten genuine screenshots. Its [HTML source](report/Set_B_Final_Report_Arnav_Gupta.html) is included for review and reuse.
+The complete illustrated [Set B PDF report](report/Set_B_Final_Report_Arnav_Gupta.pdf) includes the student details, final Pull Request URL, project links, Q1/Q2 explanations, verification results, and all ten genuine screenshots. Its [HTML source](report/Set_B_Final_Report_Arnav_Gupta.html) is included for review and reuse. The final local submission copy is `D:\202401100400048_Arnav_Gupta_SET_B.pdf`.
 
 **Credential review:** `k8s/02-secret.yaml` contains demo passwords that match the current local cluster credentials. The recommended correction, once authorized, is to rotate the live MySQL and Grafana credentials, store replacement values outside Git, and keep only a reusable Secret template in the repository. The existing MySQL PVC preserves database accounts, so changing the Kubernetes Secret alone will not change their passwords; update the MySQL accounts and Secret together, then roll dependent Pods as needed. Because the old values would then be invalid, Git history need not be rewritten. Rotation and history changes have not been performed.
 
