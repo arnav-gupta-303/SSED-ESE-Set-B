@@ -19,7 +19,7 @@
 6. Use the supplied Angular frontend, Java Spring Boot backend, and MySQL database as the application baseline.
 7. You may modify the supplied source code and configuration to complete the tasks.
 8. Submit source code, Dockerfiles, Kubernetes manifests, Prometheus configuration, Grafana dashboard export, screenshots, and a README containing commands and URLs.
-9. **Fork the Repository:** Before cloning the starter project, students must fork the official Set A repository into their own GitHub account.
+9. **Fork the Repository:** Before cloning the starter project, students must fork the official Set B repository into their own GitHub account.
 
 10. **Clone Your Fork:** Clone the forked repository to your local system. Do not directly clone the instructor's original repository.
 
@@ -217,3 +217,94 @@ Create one Grafana alert rule:
 5. HPA is not required in this Set B paper.
 6. Use the cluster's default StorageClass for PVC provisioning where available. If dynamic provisioning is unavailable, assess the PVC manifest and documented storage limitation fairly.
 7. Award marks for working, verifiable configurations rather than the mere presence of YAML files.
+
+---
+
+## Implementation and reproduction
+
+**Student:** Arnav Gupta · **Roll number:** 202401100400048
+
+**Fork:** https://github.com/arnav-gupta-303/SSED-ESE-Set-B
+
+**Upstream:** https://github.com/atindeRR/SSED-ESE-Set-B
+
+The frontend is Angular 18 served by Nginx. Nginx forwards `/api/` to the Spring Boot 3.3 backend. The backend uses Java 17, MySQL JDBC, Actuator, and Micrometer Prometheus. `/api/menu` returns the demo menu, `/api/orders` accepts demo orders, `/health` serves the Kubernetes probes, and `/actuator/prometheus` exports metrics. The demo order handler does not persist orders in MySQL; the database connection and its persistent storage are deployed as the supplied baseline requires.
+
+### Build and run with Docker Compose
+
+```bash
+cp .env.example .env
+docker compose build backend frontend
+docker compose up -d
+curl http://localhost:8081/api/menu
+curl -X POST http://localhost:8081/api/orders -H 'Content-Type: application/json' -d '{"items":[{"id":1,"name":"Margherita Pizza","price":249}]}'
+docker compose down
+```
+
+The Compose application URL is `http://localhost:8081/`. Change the sample passwords in `.env` for your local run. The images are tagged `arnavgupta303/food-ordering-backend:1.0.0` and `arnavgupta303/food-ordering-frontend:1.0.0`.
+
+### Deploy on the existing Minikube cluster
+
+```bash
+docker compose build backend frontend
+minikube image load mysql:8.0
+minikube image load arnavgupta303/food-ordering-backend:1.0.0
+minikube image load arnavgupta303/food-ordering-frontend:1.0.0
+minikube image load prom/prometheus:latest
+minikube image load grafana/grafana:latest
+kubectl apply -k .
+kubectl rollout status deployment/mysql -n food-ordering --timeout=300s
+kubectl rollout status deployment/backend -n food-ordering --timeout=300s
+kubectl rollout status deployment/frontend -n food-ordering --timeout=300s
+kubectl get pods,svc,pvc -n food-ordering
+```
+
+The frontend Service uses NodePort `30080`. On a local machine where the Minikube node is reachable, run `minikube service frontend -n food-ordering --url`. In WSL with the Docker driver, a port-forward is often simpler:
+
+```bash
+kubectl port-forward -n food-ordering svc/frontend 8081:80
+```
+
+Open `http://localhost:8081/`. To verify the API through the same route:
+
+```bash
+curl http://localhost:8081/api/menu
+curl -X POST http://localhost:8081/api/orders -H 'Content-Type: application/json' -d '{"items":[{"id":1}]}'
+```
+
+The optional Ingress manifest uses `food-ordering.local` and requires an existing Ingress controller. NodePort and port-forward work without one. The `food-ordering` namespace contains ConfigMap settings, sample Secret values, a MySQL PVC using Minikube's default StorageClass, and resource limits and probes. Set the Secret values appropriately before a deployment outside the local demo cluster.
+
+### Monitor and reproduce the dashboard
+
+```bash
+kubectl rollout status deployment/prometheus -n food-ordering --timeout=300s
+kubectl rollout status deployment/grafana -n food-ordering --timeout=300s
+kubectl port-forward -n food-ordering svc/prometheus 9090:9090
+kubectl port-forward -n food-ordering svc/grafana 3000:3000
+```
+
+Open Prometheus at `http://localhost:9090/targets` and Grafana at `http://localhost:3000/`. The sample Grafana login is `admin` / `change-grafana-me`. The Prometheus target should be `UP`. Grafana provisions the Prometheus data source, the **Food Ordering Application Performance** dashboard from `grafana/food-ordering-dashboard.json`, and the latency alert from `grafana/latency-alert.yaml`. Run several menu and order requests, then allow at least five minutes for the rate panels to populate.
+
+PromQL queries:
+
+```promql
+sum(rate(http_server_requests_seconds_count[5m]))
+histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket[5m])))
+sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+```
+
+The first query shows requests per second, the second p95 response time in seconds, and the third 5xx errors per second. A zero-error interval may return no series; the dashboard uses `or vector(0)` to display zero. The backend scrape availability panel uses `up{job="food-ordering-spring"}` because this setup does not install kube-state-metrics.
+
+The Grafana alert evaluates every minute and fires when p95 latency exceeds one second for two minutes. Its query requires non-health, non-actuator request traffic above 0.01 requests per second, preventing a no-traffic alert. Generate controlled slow requests or use a simulated metric to demonstrate its firing state; ordinary demo requests should leave it Normal.
+
+### Verified local deployment (18 December 2026)
+
+- Docker Hub images were pushed: [backend](https://hub.docker.com/r/arnavgupta303/food-ordering-backend) and [frontend](https://hub.docker.com/r/arnavgupta303/food-ordering-frontend), both tagged `1.0.0`.
+- Minikube Kubernetes v1.37.0: all five Pods (`mysql`, `backend`, `frontend`, `prometheus`, `grafana`) were Running and Ready; `mysql-data` was Bound at 2 GiB.
+- The frontend returned HTTP 200. `/api/menu` returned three items, and a POST to `/api/orders` returned a successful demo order ID.
+- MySQL accepted a query against the `food` database with the configured application credentials.
+- `/health` returned `{"status":"ok"}`. `/actuator/prometheus` exposed `http_server_requests_seconds_bucket`.
+- The Prometheus `food-ordering-spring` target was UP. The request-rate and p95 queries returned values; the 5xx query returned no series because there were no server errors.
+- Grafana loaded the **Food Ordering Application Performance** dashboard and the **Food Ordering p95 latency over 1 second** alert. The alert was inactive and healthy with normal demo traffic.
+
+For submission evidence, capture `kubectl get pods,svc,pvc -n food-ordering`, the working menu and order responses, the Prometheus target and three query results, the four Grafana panels, and the alert evaluation state. Include the application URL, image links, and the fork-to-upstream pull request URL in the final submission.
